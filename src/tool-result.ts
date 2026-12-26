@@ -32,7 +32,7 @@ function failurePayload(value: unknown): boolean {
 
 /**
  * Mark returned API failures after the tool's existing safe projection.
- * Capability values such as backup `status: false` are ordinary read results.
+ * Capability values such as restore `available: false` are ordinary read results.
  * Keep the response body and recovery guidance unchanged, and never retry.
  */
 export function markToolResultError<Result extends CallToolResult>(result: Result): Result {

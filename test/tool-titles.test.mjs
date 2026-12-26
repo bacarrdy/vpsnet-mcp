@@ -103,7 +103,8 @@ test('legacy stdio fills impact hints from actual operation effects', async () =
     get_function: [false,false],
     get_hostname: [false,true],
     create_domain_contact: [false,true],
-    create_backup: [false,true],
+    get_backup_status: [true,false],
+    get_backup_history: [true,false],
   };
   for (const [name,[readOnly,destructive]] of Object.entries(cases)) {
     assert.equal(tools.get(name).annotations.readOnlyHint,readOnly,name);

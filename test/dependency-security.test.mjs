@@ -30,7 +30,7 @@ test('registered default catalogue preserves all nested payment integer ranges',
       .filter(([, tool]) => tool.inputSchema?.shape?.payment);
     assert.deepEqual(tools.map(([name]) => name).sort(), [
       'confirm_domain_register', 'confirm_domain_renew', 'confirm_domain_restore', 'confirm_domain_transfer',
-      'create_backup', 'order_automatic_ssl_domain', 'order_automatic_ssl_subscription',
+      'order_automatic_ssl_domain', 'order_automatic_ssl_subscription',
       'order_certificate', 'order_network_product', 'order_service', 'renew_service',
     ]);
     const positiveIntegerTools = new Set([

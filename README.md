@@ -4,7 +4,7 @@
 
 ## Features
 
-- **<!-- tool-count -->370<!-- /tool-count --> tools** (local package; the hosted connector offers a subset) covering VPSNet service management, networking (private networks, server firewall, port forwarding, public addresses, load balancers, VPN), managed applications, free and paid TLS certificates, Automatic SSL subscriptions, DNS, domains, billing, API keys, and account operations
+- **<!-- tool-count -->369<!-- /tool-count --> tools** (local package; the hosted connector offers a subset) covering VPSNet service management, networking (private networks, server firewall, port forwarding, public addresses, load balancers, VPN), managed applications, free and paid TLS certificates, Automatic SSL subscriptions, DNS, domains, billing, API keys, and account operations
 - Account & profile management
 - VPS lifecycle (start, stop, restart, reinstall OS)
 - Plan changes (free upgrades/downgrades; KVM/Firecracker disks cannot shrink; changed Windows licence and IPv4 monthly charges are shown and confirmed first)
@@ -234,7 +234,13 @@ ambiguous state is reconciled with `refresh_automatic_ssl_subscription`, never
 by inventing a second mutation. Private ACME server and EAB credentials stay
 in the two-factor-protected customer portal and are intentionally unavailable
 to API keys and MCP, so they cannot enter model context.
+
 ## Restoring a whole service
+
+Use `list_restore_points` or its alias `get_backup_status` to see which copies
+are available. Both return the same `available` flag and `points` list.
+Only a listed point can be selected. VPSnet manages backup creation.
+For earlier manual Container VPS restore orders, use `get_backup_history`.
 
 `request_restore` is paid and destructive: it charges the restore price from the
 account balance and overwrites the **whole** service disk with the backup point,
@@ -800,11 +806,10 @@ A plan change of a Cloud VPS with a Windows licence, or of a server that would r
 ### Backups
 | Tool | Description | Scope | Paid |
 |------|-------------|-------|------|
-| `get_backup_status` | Get backup status and configuration | `services:read` | free |
+| `get_backup_status` | Read the available restore points for a service (alias of `list_restore_points`) | `services:read` | free |
 | `get_firecracker_backup_status` | Get nightly off-node backup status for a Firecracker VPS, including running count and the latest retained backup's consistency provenance. | `services:read` | free |
-| `get_backup_history` | Get backup history | `services:read` | free |
+| `get_backup_history` | List historical manual Container VPS restore orders | `services:read` | free |
 | `get_firecracker_backup_history` | Get retained nightly Firecracker VPS backup history, including failed/running attempts and consistency provenance. | `services:read` | free |
-| `create_backup` | Retrieve historical Container VPS backup content with explicit payment consent and a stable request key | `services:manage` | Paid |
 
 ### Restore
 | Tool | Description | Scope | Paid |

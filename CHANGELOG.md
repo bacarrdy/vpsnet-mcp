@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `get_backup_status` now returns `available` and `points`, just like `list_restore_points`. `get_backup_history` still lists past manual Container VPS restore orders.
+- Removed the local `create_backup` tool after the manual Container VPS order endpoint was retired. Use the existing restore tools only for a separately approved restore.
+
 ## 2.8.0 MCP server — 2026-11-27
 
 - Plan changes of a Cloud VPS with a Windows licence, or of a server that would record extra IPv4 addresses that were not charged so far, need the new monthly charges confirmed: VPSnet applies such a change only when the confirmation carries the charges it was quoted, and answers HTTP 409 (`windowsLicenseQuoteChanged` / `ipv4QuoteChanged`) without changing or charging anything when they are missing or no longer match. Before, `change_plan` could not send them, so such a change could not be finished through MCP.

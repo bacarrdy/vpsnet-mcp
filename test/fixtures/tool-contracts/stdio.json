@@ -2947,81 +2947,6 @@
       "name": "create_application_recipe_revision",
       "title": "Create customer recipe revision"
     },
-    "create_backup": {
-      "annotations": {
-        "destructiveHint": true,
-        "idempotentHint": false,
-        "openWorldHint": false,
-        "readOnlyHint": false,
-        "title": "Create backup"
-      },
-      "description": "Create a new backup. Returns noty UUID for tracking. First call get_backup_status to see available period dates and price. Backup is a paid operation (price shown in get_backup_status). Call only after the user approves the exact service, historical date, directories and disclosed price. Reuse the same idempotencyKey and unchanged request after a lost response; never rotate the key to retry an uncertain payment. Requires services:manage and a full-access API key.",
-      "execution": {
-        "taskSupport": "forbidden"
-      },
-      "inputSchema": {
-        "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
-        "properties": {
-          "directories": {
-            "description": "Directories to backup, e.g. '/' for full backup",
-            "type": "string"
-          },
-          "idempotencyKey": {
-            "description": "Stable unique key for this exact approved backup purchase: 16-190 ASCII letters, digits, dots, underscores, colons or hyphens; first character must be alphanumeric. Reuse unchanged on retry.",
-            "maxLength": 190,
-            "minLength": 16,
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,189}$",
-            "type": "string"
-          },
-          "orderNo": {
-            "description": "Tenant-owned service order number: 1-64 ASCII letters, digits or hyphens, e.g. VP12345 or VP12345-1",
-            "maxLength": 64,
-            "minLength": 1,
-            "pattern": "^[A-Za-z0-9-]+$",
-            "type": "string"
-          },
-          "payment": {
-            "additionalProperties": {},
-            "description": "Payment object. For balance: { payment: 1, successUrl: '', cancelUrl: '' }",
-            "properties": {
-              "cancelUrl": {
-                "description": "Redirect URL on cancel (use empty string '')",
-                "type": "string"
-              },
-              "payment": {
-                "description": "Payment method ID. Use 1 for balance payment",
-                "type": "number"
-              },
-              "successUrl": {
-                "description": "Redirect URL on success (use empty string '')",
-                "type": "string"
-              }
-            },
-            "required": [
-              "payment",
-              "successUrl",
-              "cancelUrl"
-            ],
-            "type": "object"
-          },
-          "period": {
-            "description": "Backup date in YYYY-MM-DD format. Must be one of the dates from get_backup_status options (up to 7 days in the past)",
-            "type": "string"
-          }
-        },
-        "required": [
-          "orderNo",
-          "idempotencyKey",
-          "period",
-          "directories",
-          "payment"
-        ],
-        "type": "object"
-      },
-      "name": "create_backup",
-      "title": "Create backup"
-    },
     "create_ddns_token": {
       "annotations": {
         "destructiveHint": false,
@@ -6625,7 +6550,7 @@
         "readOnlyHint": true,
         "title": "Get backup history"
       },
-      "description": "Get backup history for a service Requires services:read when called with an API key.",
+      "description": "List historical manual Container VPS restore orders. Use list_restore_points for current copies or get_firecracker_backup_history for Firecracker backup runs. Requires services:read.",
       "execution": {
         "taskSupport": "forbidden"
       },
@@ -6663,7 +6588,7 @@
         "readOnlyHint": true,
         "title": "Get backup status"
       },
-      "description": "Get backup status and configuration for a service Requires services:read when called with an API key.",
+      "description": "Read-only alias for list_restore_points. Returns the available flag and points list for one service. For Firecracker backup job status use get_firecracker_backup_status. Requires services:read.",
       "execution": {
         "taskSupport": "forbidden"
       },
@@ -8645,7 +8570,7 @@
         "readOnlyHint": true,
         "title": "Get restore status"
       },
-      "description": "Get the unified restore state for a service: retention days, restore price, and any restore request in progress. Cloud VPS and Firecracker VPS have automatic daily off-node backups restored through this flow. Requires services:read plus the services:restore paid scope when called with an API key (the response includes account balance).",
+      "description": "Get retention days, restore price and active request status for a supported Container VPS, Cloud VPS or Firecracker VPS. Requires services:read plus the services:restore paid scope when called with an API key (the response includes account balance).",
       "execution": {
         "taskSupport": "forbidden"
       },

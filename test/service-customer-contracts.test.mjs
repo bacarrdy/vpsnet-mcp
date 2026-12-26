@@ -17,10 +17,14 @@ async function harness(t, dedicated = false) {
     let response = { success: true };
     if (req.url === `${base}/change-os` && req.method === 'GET') {
       response = { success: true, dedicated, confirmRequired: dedicated, os: [] };
-    } else if (req.url === `${base}/backup` && req.method === 'POST') {
-      if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{15,189}$/.test(req.headers['idempotency-key'] || '')) {
-        res.statusCode = 400; response = { idempotencyKeyRequired: true };
-      } else response = { success: true, noty: '11111111-1111-4111-8111-111111111111' };
+    } else if (req.url === `${base}/restore/points` && req.method === 'GET') {
+      response = { success: true, available: true, points: [{ id: 8, size_bytes: null, consistency_attested_by: null }] };
+    } else if (req.url === '/account/services/VP12345-1/restore/points') {
+      res.statusCode = 403;
+      response = { success: false, apiKeyScopeMissing: true, requiredScope: 'services:read' };
+    } else if (req.url === '/account/services/VP12345-2/restore/points') {
+      res.statusCode = 404;
+      response = { success: false, notFound: true };
     } else if (req.url === `${base}/change-os` && req.method === 'POST') {
       if (dedicated && body.confirmReinstall !== true) { res.statusCode = 422; response = { baremetalReinstallConfirmationRequired: true }; }
       else response = { success: true, reinstall: '11111111-1111-4111-8111-111111111111' };
@@ -44,19 +48,43 @@ async function harness(t, dedicated = false) {
   return { client, requests, call: (name, args) => client.callTool({ name, arguments: { orderNo: 'VP12345', ...args } }) };
 }
 
-test('legacy backup purchase requires backend-compatible key and keeps it on replay', async t => {
-  const { call, requests } = await harness(t);
-  const args = { period: '2026-10-12', directories: '/', payment: { payment: 1, successUrl: '', cancelUrl: '' } };
-  for (const idempotencyKey of [undefined, 'short', '_bad-first-character-0001']) {
-    assert.equal((await call('create_backup', { ...args, ...(idempotencyKey === undefined ? {} : { idempotencyKey }) })).isError, true);
+test('backup status and list_restore_points use the same free read and preserve API refusals', async t => {
+  const { client, call, requests } = await harness(t);
+  const { tools } = await client.listTools();
+  for (const name of ['get_backup_status', 'list_restore_points']) {
+    const tool = tools.find(t => t.name === name);
+    assert.equal(tool.annotations.readOnlyHint, true);
+    assert.equal(remoteScope(name), 'services:read');
+    const before = requests.length;
+    const listed = await call(name, {});
+    assert.notEqual(listed.isError, true);
+    assert.deepEqual(JSON.parse(listed.content[0].text), {
+      success: true, available: true, points: [{ id: 8, size_bytes: null, consistency_attested_by: null }],
+    });
+    for (const [suffix, statusCode] of [['-1', 403], ['-2', 404]]) {
+      const result = await call(name, { orderNo: 'VP12345' + suffix });
+      assert.equal(result.isError, true);
+      assert.equal(JSON.parse(result.content[0].text).http_status, statusCode);
+    }
+    assert.deepEqual(requests.slice(before).map(r => [r.method, r.path, r.body]), [
+      ['GET', `${base}/restore/points`, null],
+      ['GET', `${base}-1/restore/points`, null],
+      ['GET', `${base}-2/restore/points`, null],
+    ]);
   }
+});
+
+test('retired manual backup orders are absent and stale calls cannot place an order or start a restore', async t => {
+  const { client, call, requests } = await harness(t);
+  const { tools } = await client.listTools();
+  assert.equal(tools.some(t => t.name === 'create_backup'), false);
+  assert.doesNotMatch(client.getInstructions(), /create_backup/);
+  const result = await call('create_backup', {
+    period: '2026-10-12', directories: '/', idempotencyKey: KEY,
+    payment: { payment: 1, successUrl: '', cancelUrl: '' },
+  });
+  assert.equal(result.isError, true);
   assert.equal(requests.length, 0);
-  for (let n = 0; n < 2; n++) assert.notEqual((await call('create_backup', { ...args, idempotencyKey: KEY })).isError, true);
-  assert.equal(requests.length, 2);
-  for (const req of requests) {
-    assert.equal(req.headers['idempotency-key'], KEY);
-    assert.deepEqual(req.body, args);
-  }
 });
 
 test('history and SSH pagination reach older server records and keys', async t => {

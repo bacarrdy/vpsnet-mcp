@@ -23,8 +23,8 @@ test("MCP marks API failures across ordinary and projected tools without retryin
     } else if (req.url === "/order/configuration/quote") {
       res.statusCode = 403;
       res.end('{"success":false,"apiKeyPaidOperationsDisabled":true,"requiredScope":"fc:order"}');
-    } else if (req.url === "/account/services/VP1/backup/status") {
-      res.end('{"status":false,"price":9.99}');
+    } else if (req.url === "/account/services/VP1/restore/points") {
+      res.end('{"success":true,"available":false,"points":[]}');
     } else {
       res.statusCode = 422;
       res.end('{"success":false,"notFound":true,"private_key":"must-not-leak"}');
@@ -49,7 +49,7 @@ test("MCP marks API failures across ordinary and projected tools without retryin
   await client.connect(transport);
   t.after(async () => client.close());
   const listed = await client.listTools();
-  assert.equal(listed.tools.length, 370, "Error handling preserves every registered tool");
+  assert.equal(listed.tools.length, 369, "Error handling preserves every registered tool");
 
   for (const [name, args, projected] of [
     ["get_account", {}, false],
@@ -91,5 +91,5 @@ test("MCP marks API failures across ordinary and projected tools without retryin
 
   const backup = await client.callTool({ name: "get_backup_status", arguments: { orderNo: "VP1" } });
   assert.equal(backup.isError, undefined);
-  assert.deepEqual(JSON.parse(backup.content[0].text), { status: false, price: 9.99 });
+  assert.deepEqual(JSON.parse(backup.content[0].text), { success: true, available: false, points: [] });
 });

@@ -483,12 +483,6 @@
   ],
   "paid": ""
  },
- "create_backup": {
-  "scopes": [
-   "services:manage"
-  ],
-  "paid": "Paid"
- },
  "get_firecracker_backup_status": {
   "scopes": [
    "services:read"

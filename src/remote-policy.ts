@@ -267,7 +267,6 @@ const legacyWriteDestructive = new Map<string, boolean>([
   ['set_auto_renew', true],
   ['renew_service', true],
   ['order_service', true],
-  ['create_backup', true],
   ['create_ssh_key', false],
   ['delete_ssh_key', true],
   ['create_domain_contact', true],

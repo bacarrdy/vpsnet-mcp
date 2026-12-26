@@ -212,9 +212,9 @@ const server = new McpServer(
       "KVM/Cloud VPS and Firecracker disks cannot be shrunk. A lower plan may reduce CPU or RAM only when its effective disk remains unchanged or grows; get_plan_options/get_plan_resources and backend validation reject smaller target disks.",
       "",
       "## Backups",
-      "Creating a backup is a PAID operation. Flow: get_backup_status → create_backup.",
-      "get_backup_status returns available period dates (up to 7 days in past) and price.",
-      "create_backup requires: period (YYYY-MM-DD date from options), directories (e.g. '/'), and payment object.",
+      "Use list_restore_points or its read-only alias get_backup_status for Container VPS, Cloud VPS and Firecracker VPS. Only offer a restore when available is true and the selected point appears in points.",
+      "get_backup_history lists historical manual Container VPS restore orders. Use get_firecracker_backup_status and get_firecracker_backup_history for Firecracker backup runs.",
+      "Backup creation is managed by VPSnet. Never substitute a restore for a backup request.",
       "",
       "## Async operations",
       "All service actions (start/stop/restart/OS reinstall, hostname, password, SSH key deploy) are async — they return a numeric `event` id or a `noty` UUID; pass either to get_event or wait_for_event to follow the action to completed or error.",
@@ -234,7 +234,7 @@ const server = new McpServer(
       "VPS product facts (unordered): 'firecracker' is VPS using Firecracker microVMs for Linux workloads; 'vds' is Cloud VPS (KVM) with High Availability, replicated Ceph NVMe storage, and Linux/Windows/BSD support; 'vps' is Container VPS using container virtualization; 'ds' is a dedicated single-tenant server. Match the user's requirements and returned plan capabilities; list position is not a recommendation. Snapshot tools: Cloud VPS uses list/create/rollback/delete_snapshot; Firecracker VPS uses the *_firecracker_snapshot tools (temporary: free window, then billed per GB while kept, auto-expire). Firecracker Functions is a separate usage-billed service with create/update/invoke/list tools, not part of ordering or managing a VPS, Cloud VPS, or Dedicated service.",
       "Snapshot-first is a default habit ON SERVICES THAT SUPPORT SNAPSHOTS — only Cloud VPS (vds) and Firecracker VPS have snapshots; Container VPS (vps) and Dedicated (ds) do NOT. Where supported, take a snapshot before risky changes such as bulk edits or unattended scripts — it's free for an initial window, so it's cheap insurance you can roll back to. OS reinstall is an exception: it deletes existing snapshots, so they cannot provide rollback after reinstall. Read get_os_options.snapshotDeletion and obtain the user's explicit confirmation of snapshot deletion before setting reinstall_os.confirmSnapshotDelete to true. For other changes, DELETE the snapshot once the change succeeds and you no longer need it — after the free window it is billed per GB while kept (Cloud VPS snapshots do NOT auto-expire), so never leave snapshots lying around. For Container VPS and Dedicated (no snapshots), be extra careful with destructive actions since there is no rollback safety net.",
       "Snapshot rollback is DESTRUCTIVE (disk state after the snapshot is lost) — always confirm with the user first.",
-      "Cloud VPS and Firecracker VPS have automatic daily off-node backups. Restoring is PAID: get_restore_status shows the price, list_restore_points shows points, request_restore charges the account balance immediately and overwrites the service disk — confirm point and price with the user first, then pass that disclosed get_restore_status total back as expected_total_charged together with both acknowledgements, so a price that moved is refused instead of charged. request_restore performs the server quote → confirm flow itself with one Idempotency-Key; API keys need services:read, full access, paid operations enabled, the services:restore paid scope, and spend caps.",
+      "Cloud VPS and Firecracker VPS have automatic daily off-node backups. For a paid whole-service restore, get_restore_status shows the price and list_restore_points lists available copies. request_restore charges the account balance immediately and overwrites the service disk. Confirm the point and price with the user first, then pass that disclosed get_restore_status total back as expected_total_charged together with both acknowledgements to guard against a price change. request_restore performs the server quote and confirmation with one Idempotency-Key. API keys need services:read, full access, paid operations enabled, the services:restore paid scope, and spend caps.",
       "Looking INSIDE a backup is free and completely separate from paying to restore. list_restore_file_points, browse_restore_files, and get_restore_file_browse only read a backup's directory listing: they never charge the account, never overwrite the disk, and never restore a file. Browsing is asynchronous — poll get_restore_file_browse until state is succeeded. The server selects pages of 200 or 1,000 entries: keep paging with offset=result.nextOffset while nextOffset is non-null, use result.pageSize rather than assuming 200 when moving backwards, and say so when you are showing one page of a larger directory. Branch on result.listingStatus rather than on truncated alone — truncated=true with nextOffset=null is a legitimate capped scan (listingStatus 'partial'): that listing is a bounded slice that cannot be paged further, so present it as a lower bound instead of retrying. Folder search (the filter argument) needs a node capability that older workers lack; check searchAvailable from list_restore_file_points first. If search is unavailable the tool returns an error rather than an unfiltered listing — never present unfiltered entries as search results. Restoring selected files back onto the server is a paid operation that is not exposed here; direct the user to the VPSnet panel for it.",
       "Firecracker Functions run code in isolated microVMs and are usage-billed per invocation. create_function needs name, runtime_os_id and code; invoke_function with wait=true returns the result synchronously. Webhook-enabled functions get a public webhook URL for external triggers.",
       "On-demand servers are a coming-soon Firecracker compute service with full root SSH access. Customer quote/create operations are disabled and return tempVmComingSoon before payment or allocation. Use get_temp_vm_options to inspect the launch state; read and delete operations remain available for discovery and cleanup of existing test sessions.",
@@ -3489,27 +3489,26 @@ server.registerTool(
 
 // --- Backups ---
 
+// Keep the legacy read name on the same contract as list_restore_points.
+// The restore quote also reads the account balance and requires a paid scope.
+async function readRestorePoints({ orderNo }: { orderNo: string }) {
+  const { data } = await apiRequest("GET", svc(orderNo, "restore/points"));
+  return { content: [{ type: "text" as const, text: formatJson(data) }] };
+}
+
 server.registerTool(
   "get_backup_status",
   {
-    description: "Get backup status and configuration for a service Requires services:read when called with an API key.",
-    inputSchema: {
-      orderNo: serviceOrderNoSchema,
-    },
+    description: "Read-only alias for list_restore_points. Returns the available flag and points list for one service. For Firecracker backup job status use get_firecracker_backup_status. Requires services:read.",
+    inputSchema: { orderNo: serviceOrderNoSchema },
   },
-  async ({ orderNo }) => {
-    const { data } = await apiRequest(
-      "GET",
-      svc(orderNo, "backup/status")
-    );
-    return { content: [{ type: "text", text: formatJson(data) }] };
-  }
+  readRestorePoints
 );
 
 server.registerTool(
   "get_backup_history",
   {
-    description: "Get backup history for a service Requires services:read when called with an API key.",
+    description: "List historical manual Container VPS restore orders. Use list_restore_points for current copies or get_firecracker_backup_history for Firecracker backup runs. Requires services:read.",
     inputSchema: {
       orderNo: serviceOrderNoSchema,
       page: z.number().int().min(1).max(1000000).optional().describe("Page number; follow response pagination for older records."),
@@ -3524,52 +3523,7 @@ server.registerTool(
   }
 );
 
-server.registerTool(
-  "create_backup",
-  {
-    description:
-      "Create a new backup. Returns noty UUID for tracking. First call get_backup_status to see available period dates and price. Backup is a paid operation (price shown in get_backup_status). Call only after the user approves the exact service, historical date, directories and disclosed price. Reuse the same idempotencyKey and unchanged request after a lost response; never rotate the key to retry an uncertain payment. Requires services:manage and a full-access API key.",
-    inputSchema: {
-      orderNo: serviceOrderNoSchema,
-      idempotencyKey: paidIdempotencyKeySchema.describe("Stable unique key for this exact approved backup purchase: 16-190 ASCII letters, digits, dots, underscores, colons or hyphens; first character must be alphanumeric. Reuse unchanged on retry."),
-      period: z
-        .string()
-        .describe(
-          "Backup date in YYYY-MM-DD format. Must be one of the dates from get_backup_status options (up to 7 days in the past)"
-        ),
-      directories: z
-        .string()
-        .describe("Directories to backup, e.g. '/' for full backup"),
-      payment: z
-        .object({
-          payment: z
-            .number()
-            .describe("Payment method ID. Use 1 for balance payment"),
-          successUrl: z
-            .string()
-            .describe("Redirect URL on success (use empty string '')"),
-          cancelUrl: z
-            .string()
-            .describe("Redirect URL on cancel (use empty string '')"),
-        })
-        .passthrough()
-        .describe(
-          "Payment object. For balance: { payment: 1, successUrl: '', cancelUrl: '' }"
-        ),
-    },
-  },
-  async ({ orderNo, period, directories, payment, idempotencyKey }) => {
-    const { data } = await apiRequest("POST", svc(orderNo, "backup"), {
-      period,
-      directories,
-      payment,
-    }, { "Idempotency-Key": idempotencyKey });
-    return { content: [{ type: "text", text: formatJson(data) }] };
-  }
-);
-
-// Firecracker nightly backups have their own customer read model; the legacy
-// /backup endpoints describe Container VPS archive purchases instead.
+// Firecracker exposes backup runs, including failed attempts, separately.
 server.registerTool(
   "get_firecracker_backup_status",
   {
@@ -5679,7 +5633,7 @@ server.registerTool(
   "get_restore_status",
   {
     description:
-      "Get the unified restore state for a service: retention days, restore price, and any restore request in progress. Cloud VPS and Firecracker VPS have automatic daily off-node backups restored through this flow. Requires services:read plus the services:restore paid scope when called with an API key (the response includes account balance).",
+      "Get retention days, restore price and active request status for a supported Container VPS, Cloud VPS or Firecracker VPS. Requires services:read plus the services:restore paid scope when called with an API key (the response includes account balance).",
     inputSchema: {
       orderNo: serviceOrderNoSchema,
     },
@@ -5702,13 +5656,7 @@ server.registerTool(
       orderNo: serviceOrderNoSchema,
     },
   },
-  async ({ orderNo }) => {
-    const { data } = await apiRequest(
-      "GET",
-      `/account/services/${encodeURIComponent(orderNo)}/restore/points`
-    );
-    return { content: [{ type: "text", text: formatJson(data) }] };
-  }
+  readRestorePoints
 );
 
 /**
