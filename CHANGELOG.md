@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.8.1 MCP server — 2026-12-26
 
 - `get_backup_status` now returns `available` and `points`, just like `list_restore_points`. `get_backup_history` still lists past manual Container VPS restore orders.
 - Removed the local `create_backup` tool after the manual Container VPS order endpoint was retired. Use the existing restore tools only for a separately approved restore.

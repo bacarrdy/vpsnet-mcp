@@ -25,6 +25,9 @@ async function harness(t, dedicated = false) {
     } else if (req.url === '/account/services/VP12345-2/restore/points') {
       res.statusCode = 404;
       response = { success: false, notFound: true };
+    } else if (req.url === '/account/services/VP12345-3/restore/points') {
+      res.statusCode = 500;
+      response = { restoreUnavailable: true };
     } else if (req.url === `${base}/change-os` && req.method === 'POST') {
       if (dedicated && body.confirmReinstall !== true) { res.statusCode = 422; response = { baremetalReinstallConfirmationRequired: true }; }
       else response = { success: true, reinstall: '11111111-1111-4111-8111-111111111111' };
@@ -61,15 +64,18 @@ test('backup status and list_restore_points use the same free read and preserve 
     assert.deepEqual(JSON.parse(listed.content[0].text), {
       success: true, available: true, points: [{ id: 8, size_bytes: null, consistency_attested_by: null }],
     });
-    for (const [suffix, statusCode] of [['-1', 403], ['-2', 404]]) {
+    for (const [suffix, statusCode] of [['-1', 403], ['-2', 404], ['-3', 500]]) {
       const result = await call(name, { orderNo: 'VP12345' + suffix });
       assert.equal(result.isError, true);
-      assert.equal(JSON.parse(result.content[0].text).http_status, statusCode);
+      const error = JSON.parse(result.content[0].text);
+      assert.equal(error.http_status, statusCode);
+      if (statusCode === 500) assert.equal(error.restoreUnavailable, true);
     }
     assert.deepEqual(requests.slice(before).map(r => [r.method, r.path, r.body]), [
       ['GET', `${base}/restore/points`, null],
       ['GET', `${base}-1/restore/points`, null],
       ['GET', `${base}-2/restore/points`, null],
+      ['GET', `${base}-3/restore/points`, null],
     ]);
   }
 });

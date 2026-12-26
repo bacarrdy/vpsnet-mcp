@@ -141,6 +141,49 @@ test('HTTP OAuth discovery, tenant isolation, scoped catalogue, revocation and n
   await assert.rejects(() => apiRequest('GET', '/account/services'), /authorization|context/i);
 });
 
+test('hosted backup reads require services:read and preserve empty points and historical orders', async t => {
+  const reads = [];
+  const points = { success: true, available: true, points: [] };
+  const history = { success: true, records: [{ backupno: 7, directories: '/', price: 2, comment: '', status: 'done', date: '2026-10-12' }],
+    pagination: { page: 2, pages: 2 } };
+  let scope = 'dns:read';
+  const backend = createServer((req, res) => {
+    res.setHeader('content-type', 'application/json');
+    if (req.url === '/oauth/mcp/introspect') {
+      res.end(JSON.stringify({ active: true, aud: resource, iss: issuer, exp: Date.now() / 1000 + 300,
+        sub: 'fixture', grant_id: 'fixture', scope, services: ['VP12345'] }));
+      return;
+    }
+    reads.push([req.method, req.url, req.headers.authorization === 'Bearer ' + tokens.a, req.headers['x-api-key']]);
+    res.end(JSON.stringify(req.url.endsWith('/restore/points') ? points : history));
+  });
+  backend.listen(0, '127.0.0.1'); await once(backend, 'listening');
+  process.env.VPSNET_API_URL = 'http://127.0.0.1:' + backend.address().port;
+  const { createRemoteServer } = await import('../build/http-server.js');
+  const remote = createRemoteServer({ resource, issuer });
+  remote.listen(0, '127.0.0.1'); await once(remote, 'listening');
+  t.after(() => { for (const server of [remote, backend]) { server.closeAllConnections(); server.close(); } });
+  const invoke = async (name, args) => (await call(remote.address().port, 'POST', '/mcp', tokens.a, {
+    jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: { orderNo: 'VP12345', ...args } },
+  })).body.result;
+  for (const [name, args, suffix, expected] of [
+    ['get_backup_status', {}, 'restore/points', points],
+    ['list_restore_points', {}, 'restore/points', points],
+    ['get_backup_history', { page: 2 }, 'backup/history?page=2', history],
+  ]) {
+    scope = 'dns:read';
+    const denied = await invoke(name, args);
+    assert.equal(denied.isError, true);
+    assert.match(denied._meta['mcp/www_authenticate'][0], /services:read/);
+    assert.equal(reads.length, 0);
+    scope = 'services:read';
+    const allowed = await invoke(name, args);
+    assert.notEqual(allowed.isError, true);
+    assert.deepEqual(JSON.parse(allowed.content[0].text), expected);
+    assert.deepEqual(reads.splice(0), [['GET', '/account/services/VP12345/' + suffix, true, undefined]]);
+  }
+});
+
 test('DNS write authority includes read preflights but neither DNSSEC nor unrelated scopes', async () => {
   const { hasScope, supportedScopes } = await import('../build/remote-policy.js');
   assert.equal(hasScope(['dns:write'], 'dns:read'), true);
